@@ -47,7 +47,7 @@ dialog p{font-size:12px;color:var(--sub)}
 </head>
 <body>
 <header>
-  <h1>Sindel-переводчик <small>web v1.3</small></h1>
+  <h1>Sindel-переводчик <small>web v1.4</small></h1>
   <button id="snd" title="Озвучка">🔊</button>
   <button class="clear" id="clr">Стереть</button>
   <button id="set">⚙︎</button>
@@ -92,7 +92,9 @@ function saveS(){for(const k in S)LS.set(k,S[k])}
 const EMPTY=$('empty').outerHTML;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const LANG={ru:{code:'ru-RU',badge:'RU',other:'zh'},zh:{code:'zh-CN',badge:'中',other:'ru'}};
-let entries=[],mode=null /* 'mic'|'sync' */,curLang='ru',rec=null,buf='',liveId=null,recOn=false,recLog=[],wake=null,nid=1,stopping=false;
+let entries=(LS.get('entries',[])||[]).map(e=>({...e,t:new Date(e.t),live:false,loading:false})),mode=null /* 'mic'|'sync' */,curLang='ru',rec=null,buf='',liveId=null,recOn=false,recLog=[],wake=null,nid=entries.reduce((m,e)=>Math.max(m,e.id+1),1),stopping=false;
+function saveEntries(){LS.set('entries',entries.slice(-300))}
+setInterval(saveEntries,1500);addEventListener('pagehide',saveEntries);document.addEventListener('visibilitychange',saveEntries);
 
 function setStatus(t){$('status').textContent=t||''}
 function setErr(t){$('err').textContent=t||''}
@@ -190,7 +192,7 @@ function showLive(text,lang){
 let autoT=null,lastInterim='';
 function armAuto(lang){ // фраза переводится сама через 1.5 с тишины после окончания распознавания
   clearTimeout(autoT);
-  autoT=setTimeout(()=>{if(mode==='mic'&&curLang===lang&&buf.trim())toggleMic(lang)},1500);
+  autoT=setTimeout(()=>{if(mode==='mic'&&curLang===lang&&buf.trim()){const t=buf.trim();buf='';const i=entries.findIndex(e=>e.live);if(i>=0)entries.splice(i,1);lastInterim='';addEntry(t,lang);render()}},1500);
 }
 function startRec(lang){
   if(!SR){setErr('Этот браузер не поддерживает распознавание речи. Откройте страницу в Safari.');return false}
@@ -258,7 +260,7 @@ function stopAll(){
   keepAwake(false);speechSynthesis&&speechSynthesis.cancel();
   // оставляем произнесённое как обычную карточку
   const i=entries.findIndex(e=>e.live);
-  if(i>=0){const e=entries[i];e.live=false;if(was==='sync'&&e.src.trim().length>=2){translate(e)}else entries.splice(i,1)}
+  if(i>=0){const e=entries[i];e.live=false;if(was==='sync'&&e.src.trim().length>=2){translate(e)}else if(e.src.trim()){translate(e)}else entries.splice(i,1)}
   buf='';render();refreshBtns();
 }
 function toggleMic(lang){
@@ -294,14 +296,14 @@ function sendText(){
   const t=$('inp').value.trim();if(!t)return;$('inp').value='';
   addEntry(t,/[\u4e00-\u9fff]/.test(t)?'zh':'ru');
 }
-$('clr').onclick=()=>{speechSynthesis&&speechSynthesis.cancel();entries=entries.filter(e=>e.live);buf='';render()};
+$('clr').onclick=()=>{speechSynthesis&&speechSynthesis.cancel();entries=entries.filter(e=>e.live);buf='';render();saveEntries()};
 $('snd').onclick=()=>{if(mode==='sync')S.spkS=!S.spkS;else S.spk=!S.spk;saveS();updSnd();if(!soundOn())speechSynthesis&&speechSynthesis.cancel()};
 $('set').onclick=()=>{$('key').value=S.key;$('model').value=S.model;$('base').value=S.base;$('pin').checked=S.pin;$('spk').checked=S.spk;$('spkS').checked=S.spkS;$('dlg').showModal()};
 $('ok').onclick=()=>{S.key=$('key').value.trim();S.model=$('model').value.trim()||'deepseek-flash';S.base=$('base').value.trim()||'https://api.deepseek.com';S.pin=$('pin').checked;S.spk=$('spk').checked;S.spkS=$('spkS').checked;saveS();$('dlg').close();updSnd()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode==='sync')keepAwake(true)});
 if(!S.key)setTimeout(()=>$('dlg').showModal(),300);
 if(!SR)setErr('Распознавание речи недоступно в этом браузере. Откройте страницу в Safari на iPhone.');
-updSnd();refreshBtns();
+updSnd();refreshBtns();render();
 </script>
 </body>
 </html>
