@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sindel-переводчик</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+:root{--bg:#fff;--card:#f2f2f7;--txt:#111;--sub:#6b6b72;--blue:#0a84ff;--red:#e5483f;--green:#1f9d55}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--txt:#f2f2f7;--sub:#9a9aa1}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #8883}
+header h1{font-size:17px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header small{color:var(--sub);font-weight:400;font-size:12px}
+header button{background:none;border:0;font-size:20px;color:var(--blue);padding:4px}
+header .clear{font-size:14px;font-weight:600;color:var(--red)}
+#list{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.empty{color:var(--sub);text-align:center;margin:auto;padding:20px;line-height:1.5}
+.card{background:var(--card);border-radius:14px;padding:12px}
+.src{color:var(--sub);font-size:15px}
+.tr{font-size:19px;font-weight:600;margin-top:6px;white-space:pre-wrap;user-select:text}
+.py{color:var(--sub);font-size:14px;margin-top:4px}
+.b{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:9px;background:#8883;margin-right:6px}
+.live{outline:2px dashed #0a84ff66}
+.acts{margin-top:6px;display:flex;gap:16px}.acts button{background:none;border:0;color:var(--blue);font-size:14px;padding:2px 0}
+#ctl{padding:8px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #8883;background:var(--bg)}
+#status{font-size:13px;color:var(--sub);text-align:center;min-height:18px}
+#err{font-size:12px;color:#e08a00;text-align:center}
+.row{display:flex;gap:8px;margin-top:8px}
+.row>*{flex:1}
+.btn{border:0;border-radius:14px;padding:13px 6px;font-size:15px;font-weight:600;color:#fff;background:var(--blue)}
+.btn.ru{background:#2f6fe4}.btn.zh{background:#d6402f}.btn.on{background:var(--red);animation:p 1.2s infinite}
+.btn.sync{background:#8e4ec6}.btn.sync.on{background:var(--red)}.btn.rec{background:#555}.btn.rec.on{background:var(--red)}
+@keyframes p{50%{opacity:.7}}
+.txt{display:flex;gap:8px;margin-top:8px}.txt input{flex:1;font-size:16px;padding:10px;border-radius:10px;border:1px solid #8886;background:var(--bg);color:var(--txt)}
+.txt button{border:0;background:var(--blue);color:#fff;border-radius:10px;padding:0 16px;font-size:18px}
+dialog{border:0;border-radius:16px;padding:16px;width:min(92vw,420px);background:var(--bg);color:var(--txt)}
+dialog::backdrop{background:#0008}
+dialog label{display:block;margin:10px 0 4px;font-size:13px;color:var(--sub)}
+dialog input,dialog select{width:100%;font-size:16px;padding:9px;border-radius:9px;border:1px solid #8886;background:var(--bg);color:var(--txt)}
+dialog .chk{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:15px;color:var(--txt)}dialog .chk input{width:auto}
+dialog p{font-size:12px;color:var(--sub)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Sindel-переводчик <small>web v1.0</small></h1>
+  <button id="snd" title="Озвучка">🔊</button>
+  <button class="clear" id="clr">Стереть</button>
+  <button id="set">⚙︎</button>
+</header>
+<div id="list"><div class="empty" id="empty">Нажмите «Говорю по-русски» или «说中文» и говорите.<br>Нажмите ещё раз, когда закончите, и весь текст будет переведён.<br><br>«Синхрон» переводит всё, что слышит, и текст не пропадает, пока вы не нажмёте «Стереть».</div></div>
+<div id="ctl">
+  <div id="status"></div><div id="err"></div>
+  <div class="row">
+    <button class="btn ru" id="mRu">🎤 Говорю по-русски</button>
+    <button class="btn zh" id="mZh">🎤 说中文</button>
+  </div>
+  <div class="row">
+    <button class="btn sync" id="sRu">👂 Синхрон RU→中</button>
+    <button class="btn sync" id="sZh">👂 Синхрон 中→RU</button>
+  </div>
+  <div class="row">
+    <button class="btn rec" id="rec">⏺ Запись в файл</button>
+    <button class="btn rec" id="save">⬇︎ Сохранить .txt</button>
+  </div>
+  <div class="txt"><input id="inp" placeholder="Или введите текст"><button id="go">↑</button></div>
+</div>
+
+<dialog id="dlg">
+  <b>Настройки</b>
+  <label>Ключ DeepSeek API (хранится только в этом браузере)</label>
+  <input id="key" type="password" autocomplete="off" placeholder="sk-...">
+  <label>Модель</label><input id="model" value="deepseek-flash">
+  <label>Адрес API</label><input id="base" value="https://api.deepseek.com">
+  <div class="chk"><input type="checkbox" id="pin" checked><span>Показывать пиньинь</span></div>
+  <div class="chk"><input type="checkbox" id="spk" checked><span>Озвучивать перевод (микрофон)</span></div>
+  <div class="chk"><input type="checkbox" id="spkS"><span>Озвучивать перевод в синхроне (нужны наушники)</span></div>
+  <p>Распознавание речи работает только при включённом экране и открытой вкладке Safari.</p>
+  <div class="row"><button class="btn" id="ok">Готово</button></div>
+</dialog>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const S={key:LS.get('key',''),model:LS.get('model','deepseek-flash'),base:LS.get('base','https://api.deepseek.com'),pin:LS.get('pin',true),spk:LS.get('spk',true),spkS:LS.get('spkS',false)};
+function saveS(){for(const k in S)LS.set(k,S[k])}
+const EMPTY=$('empty').outerHTML;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const LANG={ru:{code:'ru-RU',badge:'RU',other:'zh'},zh:{code:'zh-CN',badge:'中',other:'ru'}};
+let entries=[],mode=null /* 'mic'|'sync' */,curLang='ru',rec=null,buf='',liveId=null,recOn=false,recLog=[],wake=null,nid=1,stopping=false;
+
+function setStatus(t){$('status').textContent=t||''}
+function setErr(t){$('err').textContent=t||''}
+function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+
+function render(){
+  const list=$('list');
+  const near=list.scrollHeight-list.scrollTop-list.clientHeight<120;
+  if(!entries.length){list.innerHTML=EMPTY;return}
+  list.innerHTML=entries.map(e=>`<div class="card${e.live?' live':''}" data-id="${e.id}">
+    <div class="src"><span class="b">${LANG[e.lang].badge}</span>${esc(e.src)}</div>
+    <div class="tr"><span class="b" style="background:#0a84ff33">${LANG[LANG[e.lang].other].badge}</span>${e.live?'…':(e.loading&&!e.tr?'⏳':esc(e.tr))}</div>
+    ${e.py?`<div class="py">${esc(e.py)}</div>`:''}
+    ${e.live?'':`<div class="acts"><button data-a="say">🔊</button><button data-a="copy">⧉ Копировать</button></div>`}
+  </div>`).join('');
+  if(near||mode)list.scrollTop=list.scrollHeight;
+}
+$('list').addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  const id=+b.closest('.card').dataset.id,e=entries.find(x=>x.id===id);if(!e)return;
+  if(b.dataset.a==='say')speak(e.tr,LANG[e.lang].other);
+  if(b.dataset.a==='copy')navigator.clipboard&&navigator.clipboard.writeText(e.tr);
+});
+
+// ---------- озвучка ----------
+function speak(text,lang,cb){
+  if(!text||!window.speechSynthesis){cb&&cb();return}
+  const u=new SpeechSynthesisUtterance(text);u.lang=LANG[lang].code;
+  const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-').startsWith(LANG[lang].code.slice(0,2)));
+  if(v)u.voice=v;
+  u.onend=u.onerror=()=>cb&&cb();
+  speechSynthesis.speak(u);
+}
+function soundOn(){return mode==='sync'?S.spkS:S.spk}
+function updSnd(){$('snd').textContent=(mode==='sync'?S.spkS:S.spk)?'🔊':'🔇'}
+
+// ---------- перевод ----------
+async function translate(e){
+  if(!S.key){setErr('Введите ключ DeepSeek в настройках (⚙︎).');$('dlg').showModal();e.loading=false;render();return}
+  e.loading=true;e.tr='';e.py=null;render();
+  const from=e.lang,to=LANG[from].other,wantPy=S.pin&&from==='ru';
+  const sys=`Ты профессиональный синхронный переводчик между русским и китайским (упрощённые иероглифы). Переводи точно, естественно, сохраняя смысл и тон. Выдай только перевод без пояснений.`+(wantPy?` После перевода поставь маркер ### и на новой строке дай пиньинь с тонами.`:'');
+  const user=`Переведи с ${from==='ru'?'русского на китайский':'китайского на русский'}:\n${e.src}`;
+  try{
+    const r=await fetch(S.base.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.key},
+      body:JSON.stringify({model:S.model,stream:true,temperature:0.2,messages:[{role:'system',content:sys},{role:'user',content:user}]})});
+    if(!r.ok){const t=await r.text();throw new Error(r.status===401?'Неверный ключ DeepSeek.':r.status===402?'На счёте DeepSeek нет средств.':('Ошибка API '+r.status+': '+t.slice(0,120)))}
+    const rd=r.body.getReader(),dec=new TextDecoder();let acc='',tail='';
+    for(;;){
+      const {value,done}=await rd.read();if(done)break;
+      tail+=dec.decode(value,{stream:true});
+      const lines=tail.split('\n');tail=lines.pop();
+      for(const ln of lines){
+        if(!ln.startsWith('data:'))continue;const d=ln.slice(5).trim();if(d==='[DONE]')continue;
+        try{const j=JSON.parse(d);const c=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;if(c){acc+=c;const p=acc.split('###');e.tr=p[0].trim();e.py=p[1]?p[1].trim():null;render()}}catch(_){}
+      }
+    }
+    const p=acc.split('###');e.tr=p[0].trim();e.py=p[1]?p[1].trim():null;e.loading=false;render();
+    if(recOn)logRec(e);
+    if(soundOn()&&e.tr)speak(e.tr,to);
+  }catch(err){
+    e.loading=false;
+    e.tr='⚠️ '+(err.message==='Failed to load resource'||/fetch/i.test(err.message)?'Нет связи с DeepSeek (проверьте интернет; если интернет есть, браузер мог заблокировать запрос).':err.message);render();
+  }
+}
+function addEntry(src,lang){
+  const e={id:nid++,src:src.trim(),lang,tr:'',py:null,loading:true,live:false,t:new Date()};
+  const li=entries.findIndex(x=>x.live);
+  if(li>=0)entries.splice(li,0,e);else entries.push(e);
+  translate(e);return e;
+}
+
+// ---------- запись в файл ----------
+function logRec(e){
+  const t=e.t.toLocaleTimeString('ru-RU');
+  recLog.push(`[${t}] ${e.lang==='ru'?'RU → 中文':'中文 → RU'}\n${LANG[e.lang].badge}: ${e.src}\n${LANG[LANG[e.lang].other].badge}: ${e.tr}${e.py?'\nПиньинь: '+e.py:''}\n`);
+}
+$('rec').onclick=()=>{recOn=!recOn;$('rec').classList.toggle('on',recOn);$('rec').textContent=recOn?'⏹ Идёт запись':'⏺ Запись в файл';if(recOn&&!recLog.length)recLog.push('Запись переводов '+new Date().toLocaleString('ru-RU')+'\n')};
+$('save').onclick=async()=>{
+  if(!recLog.length){setErr('Файл пуст: включите «Запись в файл» и переводите.');return}
+  const blob=new Blob(['\ufeff'+recLog.join('\n')],{type:'text/plain;charset=utf-8'});
+  const file=new File([blob],'Perevod '+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.txt',{type:'text/plain'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;document.body.appendChild(a);a.click();a.remove();
+};
+
+// ---------- распознавание ----------
+function showLive(text,lang){
+  const i=entries.findIndex(e=>e.live);
+  if(!text){if(i>=0)entries.splice(i,1);render();return}
+  if(i>=0){entries[i].src=text;entries[i].lang=lang}
+  else entries.push({id:nid++,src:text,lang,tr:'',py:null,loading:false,live:true,t:new Date()});
+  render();
+}
+function startRec(lang){
+  if(!SR){setErr('Этот браузер не поддерживает распознавание речи. Откройте страницу в Safari.');return false}
+  curLang=lang;
+  const r=new SR();r.lang=LANG[lang].code;r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
+  let finals='';
+  r.onresult=ev=>{
+    let interim='';
+    for(let i=ev.resultIndex;i<ev.results.length;i++){
+      const res=ev.results[i],t=res[0].transcript;
+      if(res.isFinal){
+        if(mode==='sync'){ if(t.trim().length>=2){showLive('',lang);addEntry(t,lang)} }
+        else{buf+=(buf?' ':'')+t.trim()}
+      }else interim+=t;
+    }
+    if(mode==='sync')showLive(interim.trim(),lang);
+    else showLive((buf+(buf&&interim?' ':'')+interim).trim(),lang);
+  };
+  r.onerror=ev=>{
+    if(ev.error==='no-speech'||ev.error==='aborted')return;
+    if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){setErr('Нет доступа к микрофону. Разрешите его для этого сайта в настройках Safari.');stopAll();return}
+    setErr('Ошибка распознавания: '+ev.error);
+  };
+  r.onend=()=>{
+    if(rec!==r)return;
+    if(stopping){return}
+    if(mode){setTimeout(()=>{if(rec===r&&mode){try{r.start()}catch(e){}}},150)} // Safari сам закрывает сессию — слушаем дальше
+  };
+  rec=r;try{r.start()}catch(e){setErr('Не удалось включить микрофон: '+e.message);rec=null;return false}
+  return true;
+}
+function stopRecEngine(cb){
+  const r=rec;if(!r){cb&&cb();return}
+  stopping=true;let called=false;
+  const fin=()=>{if(called)return;called=true;stopping=false;if(rec===r)rec=null;cb&&cb()};
+  r.onend=fin;try{r.stop()}catch(e){fin()}
+  setTimeout(fin,1500);
+}
+async function keepAwake(on){
+  try{if(on&&navigator.wakeLock){wake=await navigator.wakeLock.request('screen')}else if(wake){await wake.release();wake=null}}catch(e){}
+}
+function refreshBtns(){
+  const m=mode,l=curLang;
+  $('mRu').classList.toggle('on',m==='mic'&&l==='ru');$('mZh').classList.toggle('on',m==='mic'&&l==='zh');
+  $('sRu').classList.toggle('on',m==='sync'&&l==='ru');$('sZh').classList.toggle('on',m==='sync'&&l==='zh');
+  $('mRu').textContent=(m==='mic'&&l==='ru')?'■ Стоп, перевести':'🎤 Говорю по-русски';
+  $('mZh').textContent=(m==='mic'&&l==='zh')?'■ 停止并翻译':'🎤 说中文';
+  $('sRu').textContent=(m==='sync'&&l==='ru')?'■ Стоп синхрона':'👂 Синхрон RU→中';
+  $('sZh').textContent=(m==='sync'&&l==='zh')?'■ Стоп синхрона':'👂 Синхрон 中→RU';
+  setStatus(m==='mic'?'Говорите… Нажмите ещё раз, когда закончите':m==='sync'?'Синхрон: слушаю и перевожу':'');
+  updSnd();
+}
+function stopAll(){
+  const was=mode;mode=null;
+  stopRecEngine(()=>{});
+  keepAwake(false);speechSynthesis&&speechSynthesis.cancel();
+  // оставляем произнесённое как обычную карточку
+  const i=entries.findIndex(e=>e.live);
+  if(i>=0){const e=entries[i];e.live=false;if(was==='sync'&&e.src.trim().length>=2){translate(e)}else entries.splice(i,1)}
+  buf='';render();refreshBtns();
+}
+function toggleMic(lang){
+  setErr('');
+  if(mode==='mic'&&curLang===lang){ // стоп → перевести всё
+    const text=buf.trim();const live=entries.find(e=>e.live);
+    const full=(text||(live?live.src:'')).trim();
+    mode=null;
+    stopRecEngine(()=>{
+      const i=entries.findIndex(e=>e.live);if(i>=0)entries.splice(i,1);
+      const t=(buf.trim()||full).trim();buf='';
+      refreshBtns();render();
+      if(t)addEntry(t,lang);else setErr('Речь не распознана. Попробуйте ещё раз.');
+    });
+    return;
+  }
+  if(mode)stopAll();
+  speechSynthesis&&speechSynthesis.cancel();
+  buf='';mode='mic';if(!startRec(lang)){mode=null}refreshBtns();
+}
+function toggleSync(lang){
+  setErr('');
+  if(mode==='sync'&&curLang===lang){stopAll();return}
+  if(mode)stopAll();
+  mode='sync';if(!startRec(lang)){mode=null}else keepAwake(true);refreshBtns();
+}
+$('mRu').onclick=()=>toggleMic('ru');$('mZh').onclick=()=>toggleMic('zh');
+$('sRu').onclick=()=>toggleSync('ru');$('sZh').onclick=()=>toggleSync('zh');
+
+// ---------- прочее ----------
+$('go').onclick=sendText;$('inp').addEventListener('keydown',e=>{if(e.key==='Enter')sendText()});
+function sendText(){
+  const t=$('inp').value.trim();if(!t)return;$('inp').value='';
+  addEntry(t,/[\u4e00-\u9fff]/.test(t)?'zh':'ru');
+}
+$('clr').onclick=()=>{speechSynthesis&&speechSynthesis.cancel();entries=entries.filter(e=>e.live);buf='';render()};
+$('snd').onclick=()=>{if(mode==='sync')S.spkS=!S.spkS;else S.spk=!S.spk;saveS();updSnd();if(!soundOn())speechSynthesis&&speechSynthesis.cancel()};
+$('set').onclick=()=>{$('key').value=S.key;$('model').value=S.model;$('base').value=S.base;$('pin').checked=S.pin;$('spk').checked=S.spk;$('spkS').checked=S.spkS;$('dlg').showModal()};
+$('ok').onclick=()=>{S.key=$('key').value.trim();S.model=$('model').value.trim()||'deepseek-flash';S.base=$('base').value.trim()||'https://api.deepseek.com';S.pin=$('pin').checked;S.spk=$('spk').checked;S.spkS=$('spkS').checked;saveS();$('dlg').close();updSnd()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode==='sync')keepAwake(true)});
+if(!S.key)setTimeout(()=>$('dlg').showModal(),300);
+if(!SR)setErr('Распознавание речи недоступно в этом браузере. Откройте страницу в Safari на iPhone.');
+updSnd();refreshBtns();
+</script>
+</body>
+</html>
