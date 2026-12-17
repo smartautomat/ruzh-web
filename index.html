@@ -47,7 +47,7 @@ dialog p{font-size:12px;color:var(--sub)}
 </head>
 <body>
 <header>
-  <h1>Sindel-переводчик <small>web v1.2</small></h1>
+  <h1>Sindel-переводчик <small>web v1.3</small></h1>
   <button id="snd" title="Озвучка">🔊</button>
   <button class="clear" id="clr">Стереть</button>
   <button id="set">⚙︎</button>
@@ -187,7 +187,7 @@ function showLive(text,lang){
   else entries.push({id:nid++,src:text,lang,tr:'',py:null,loading:false,live:true,t:new Date()});
   render();
 }
-let autoT=null;
+let autoT=null,lastInterim='';
 function armAuto(lang){ // фраза переводится сама через 1.5 с тишины после окончания распознавания
   clearTimeout(autoT);
   autoT=setTimeout(()=>{if(mode==='mic'&&curLang===lang&&buf.trim())toggleMic(lang)},1500);
@@ -207,7 +207,8 @@ function startRec(lang){
       }else interim+=t;
     }
     if(interim.trim())clearTimeout(autoT);
-    if(mode==='sync')showLive(interim.trim(),lang);
+    lastInterim=interim.trim();
+    if(mode==='sync'){if(lastInterim)showLive(lastInterim,lang)}
     else showLive((buf+(buf&&interim?' ':'')+interim).trim(),lang);
   };
   r.onerror=ev=>{
@@ -217,6 +218,12 @@ function startRec(lang){
   };
   r.onend=()=>{
     if(rec!==r)return;
+    // Safari закрыл сессию, не успев «зафиксировать» последние слова — не теряем их.
+    if(lastInterim&&mode){
+      if(mode==='sync'){if(lastInterim.length>=2){showLive('',lang);addEntry(lastInterim,lang)}}
+      else{buf+=(buf?' ':'')+lastInterim;armAuto(lang)}
+      lastInterim='';
+    }
     if(stopping){return}
     if(mode){setTimeout(()=>{if(rec===r&&mode){try{r.start()}catch(e){}}},150)} // Safari сам закрывает сессию — слушаем дальше
   };
