@@ -47,7 +47,7 @@ dialog p{font-size:12px;color:var(--sub)}
 </head>
 <body>
 <header>
-  <h1>Sindel-переводчик <small>web v1.1</small></h1>
+  <h1>Sindel-переводчик <small>web v1.2</small></h1>
   <button id="snd" title="Озвучка">🔊</button>
   <button class="clear" id="clr">Стереть</button>
   <button id="set">⚙︎</button>
@@ -187,6 +187,11 @@ function showLive(text,lang){
   else entries.push({id:nid++,src:text,lang,tr:'',py:null,loading:false,live:true,t:new Date()});
   render();
 }
+let autoT=null;
+function armAuto(lang){ // фраза переводится сама через 1.5 с тишины после окончания распознавания
+  clearTimeout(autoT);
+  autoT=setTimeout(()=>{if(mode==='mic'&&curLang===lang&&buf.trim())toggleMic(lang)},1500);
+}
 function startRec(lang){
   if(!SR){setErr('Этот браузер не поддерживает распознавание речи. Откройте страницу в Safari.');return false}
   curLang=lang;
@@ -198,9 +203,10 @@ function startRec(lang){
       const res=ev.results[i],t=res[0].transcript;
       if(res.isFinal){
         if(mode==='sync'){ if(t.trim().length>=2){showLive('',lang);addEntry(t,lang)} }
-        else{buf+=(buf?' ':'')+t.trim()}
+        else{buf+=(buf?' ':'')+t.trim();armAuto(lang)}
       }else interim+=t;
     }
+    if(interim.trim())clearTimeout(autoT);
     if(mode==='sync')showLive(interim.trim(),lang);
     else showLive((buf+(buf&&interim?' ':'')+interim).trim(),lang);
   };
@@ -239,6 +245,7 @@ function refreshBtns(){
   updSnd();
 }
 function stopAll(){
+  clearTimeout(autoT);
   const was=mode;mode=null;
   stopRecEngine(()=>{});
   keepAwake(false);speechSynthesis&&speechSynthesis.cancel();
