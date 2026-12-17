@@ -47,7 +47,7 @@ dialog p{font-size:12px;color:var(--sub)}
 </head>
 <body>
 <header>
-  <h1>Sindel-переводчик <small>web v1.0</small></h1>
+  <h1>Sindel-переводчик <small>web v1.1</small></h1>
   <button id="snd" title="Озвучка">🔊</button>
   <button class="clear" id="clr">Стереть</button>
   <button id="set">⚙︎</button>
@@ -134,7 +134,7 @@ async function translate(e){
   if(!S.key){setErr('Введите ключ DeepSeek в настройках (⚙︎).');$('dlg').showModal();e.loading=false;render();return}
   e.loading=true;e.tr='';e.py=null;render();
   const from=e.lang,to=LANG[from].other,wantPy=S.pin&&from==='ru';
-  const sys=`Ты профессиональный синхронный переводчик между русским и китайским (упрощённые иероглифы). Переводи точно, естественно, сохраняя смысл и тон. Выдай только перевод без пояснений.`+(wantPy?` После перевода поставь маркер ### и на новой строке дай пиньинь с тонами.`:'');
+  const sys=`Ты профессиональный синхронный переводчик между русским и китайским (упрощённые иероглифы). Переводи точно, естественно, сохраняя смысл и тон. Распознавание речи не передаёт интонацию и знаки препинания: определяй вопросы по смыслу и строю фразы (вопросительные слова, порядок слов, частицы 吗, 呢, 是不是, ли, разве) и переводи их как вопросы со знаком вопроса, даже если его нет в исходном тексте. Выдай только перевод без пояснений.`+(wantPy?` После перевода поставь маркер ### и на новой строке дай пиньинь с тонами.`:'');
   const user=`Переведи с ${from==='ru'?'русского на китайский':'китайского на русский'}:\n${e.src}`;
   try{
     const r=await fetch(S.base.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.key},
